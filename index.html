@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>دريف العرب — عالم مفتوح (4 مدن عربية)</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0d1117;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      color: #fff;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 12px;
+    }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel {
+      background: rgba(13, 17, 23, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 8px 12px;
+      pointer-events: auto;
+    }
+    .city-selector {
+      display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+    }
+    .city-btn {
+      background: rgba(255,255,255,0.08);
+      color: #e6edf3;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .city-btn:hover { background: rgba(255,255,255,0.18); }
+    .city-btn.active {
+      background: #f59e0b; color: #111; border-color: #fbbf24;
+    }
+    .stats {
+      display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 700;
+    }
+    .stat-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .bar-wrap {
+      width: 90px; height: 9px; background: rgba(255,255,255,0.15);
+      border-radius: 99px; overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 99px; transition: width 0.1s; }
+    #nitroBar { background: linear-gradient(90deg, #06b6d4, #3b82f6); }
+    #missionBox {
+      margin-top: 6px; font-size: 13px; color: #fde68a; font-weight: 600;
+    }
+    #minimapWrap {
+      position: fixed; bottom: 14px; left: 14px;
+      background: rgba(13,17,23,0.85);
+      border: 2px solid rgba(255,255,255,0.22);
+      border-radius: 12px; overflow: hidden;
+      width: 150px; height: 150px; pointer-events: none;
+    }
+    #minimap { width: 100%; height: 100%; display: block; }
+
+    #controlsHint {
+      position: fixed; bottom: 14px; right: 14px;
+      font-size: 12px; line-height: 1.6; text-align: right;
+      color: #cbd5e1;
+    }
+    #toast {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      background: rgba(245, 158, 11, 0.95); color: #111;
+      padding: 8px 18px; border-radius: 99px;
+      font-weight: 800; font-size: 14px;
+      opacity: 0; transition: opacity 0.25s; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+
+    /* Touch controls */
+    #touchControls {
+      display: none; position: fixed; inset: auto 12px 12px 12px;
+      justify-content: space-between; align-items: flex-end; pointer-events: none;
+    }
+    .touch-group { display: flex; gap: 8px; pointer-events: auto; }
+    .tbtn {
+      width: 56px; height: 56px; border-radius: 14px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(255,255,255,0.28);
+      color: #fff; font-size: 20px; font-weight: 800;
+      display: grid; place-items: center;
+      touch-action: none;
+    }
+    .tbtn:active { background: rgba(245, 158, 11, 0.85); color: #111; }
+    @media (pointer: coarse), (max-width: 768px) {
+      #touchControls { display: flex; }
+      #controlsHint { display: none; }
+      #minimapWrap { bottom: 140px; width: 112px; height: 112px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="top-bar">
+      <div class="panel">
+        <div class="city-selector" id="citySelector">
+          <button class="city-btn active" data-city="riyadh">🇸🇦 الرياض</button>
+          <button class="city-btn" data-city="cairo">🇪🇬 القاهرة</button>
+          <button class="city-btn" data-city="dubai">🇦🇪 دبي</button>
+          <button class="city-btn" data-city="marrakech">🇲🇦 مراكش</button>
+        </div>
+        <div id="missionBox">🎯 المهمة: توجه للنقطة الذهبية لتسليم الطرد</div>
+      </div>
+
+      <div class="panel stats">
+        <div class="stat-badge">💰 <span id="score">0</span></div>
+        <div class="stat-badge">🏎️ <span id="speed">0</span> كم/س</div>
+        <div class="stat-badge">⚡ <div class="bar-wrap"><div id="nitroBar" class="bar-fill" style="width:100%"></div></div></div>
+        <button class="city-btn" id="soundBtn" title="تفعيل/كتم الصوت">🔊</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="minimapWrap"><canvas id="minimap" width="150" height="150"></canvas></div>
+
+  <div id="controlsHint" class="panel">
+    <b>التحكم:</b> الأسهم / WASD للقيادة<br/>
+    <b>Shift</b> نيترو · <b>Space</b> دريفت / فرامل<br/>
+    <b>E</b> تبديل السيارة · <b>H</b> بوري
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="touchControls">
+    <div class="touch-group">
+      <button class="tbtn" data-key="ArrowLeft">◀</button>
+      <button class="tbtn" data-key="ArrowRight">▶</button>
+    </div>
+    <div class="touch-group">
+      <button class="tbtn" data-key="e" style="font-size:14px">E</button>
+      <button class="tbtn" data-key="Shift" style="font-size:14px">⚡</button>
+      <button class="tbtn" data-key="ArrowDown">▼</button>
+      <button class="tbtn" data-key="ArrowUp">▲</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const mini = document.getElementById("minimap");
+    const mctx = mini.getContext("2d");
+
+    function resize() {
+      canvas.width = window.innerWidth * devicePixelRatio;
+      canvas.height = window.innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Audio synthesizer
+    let audioCtx = null;
+    let soundOn = true;
+    document.getElementById("soundBtn").onclick = (e) => {
+      soundOn = !soundOn;
+      e.target.textContent = soundOn ? "🔊" : "🔇";
+    };
+    function beep(freq = 440, dur = 0.12, type = "sine", vol = 0.08) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.value = freq;
+        g.gain.value = vol;
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start();
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        o.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+
+    // 4 Arab Cities configuration
+    const CITIES = {
+      riyadh: {
+        name: "الرياض",
+        ground: "#d6be9c",
+        road: "#2f343c",
+        roadLine: "#facc15",
+        buildingColors: ["#e2e8f0", "#cbd5e1", "#94a3b8", "#f1e6d2", "#475569"],
+        accent: "#0ea5e9",
+        landmark: "برج المملكة"
+      },
+      cairo: {
+        name: "القاهرة",
+        ground: "#c9b08a",
+        road: "#373a40",
+        roadLine: "#f8fafc",
+        buildingColors: ["#d4b483", "#c49a6c", "#e6ccb2", "#b08968", "#8d6e63"],
+        accent: "#2563eb",
+        landmark: "نهر النيل"
+      },
+      dubai: {
+        name: "دبي",
+        ground: "#d9ccb4",
+        road: "#262b33",
+        roadLine: "#e2e8f0",
+        buildingColors: ["#0f172a", "#1e293b", "#334155", "#0284c7", "#38bdf8"],
+        accent: "#06b6d4",
+        landmark: "خليج دبي"
+      },
+      marrakech: {
+        name: "مراكش",
+        ground: "#c98b6c",
+        road: "#433834",
+        roadLine: "#fde047",
+        buildingColors: ["#b55239", "#c86d51", "#a34832", "#d98c6f", "#8f3f2c"],
+        accent: "#16a34a",
+        landmark: "المدينة العتيقة"
+      }
+    };
+
+    const WORLD_SIZE = 2400;
+    const BLOCK = 400;
+    const ROAD_W = 120;
+
+    let currentCityKey = "riyadh";
+    let buildings = [];
+    let coins = [];
+    let parkedCars = [];
+    let skidMarks = [];
+    let particles = [];
+    let mission = null;
+    let score = 0;
+
+    const carTypes = [
+      { name: "سيدان حمراء", w: 26, h: 48, color: "#ef4444", maxSpeed: 8.5, accel: 0.24, turn: 0.055 },
+      { name: "رياضية زرقاء", w: 25, h: 46, color: "#3b82f6", maxSpeed: 10.5, accel: 0.32, turn: 0.068 },
+      { name: "دفع رباعي بيضاء", w: 30, h: 52, color: "#f8fafc", maxSpeed: 8.0, accel: 0.22, turn: 0.048 },
+      { name: "تاكسي ذهبي", w: 26, h: 48, color: "#f59e0b", maxSpeed: 8.8, accel: 0.26, turn: 0.058 }
+    ];
+
+    const player = {
+      x: WORLD_SIZE / 2,
+      y: WORLD_SIZE / 2,
+      angle: -Math.PI / 2,
+      speed: 0,
+      vx: 0, vy: 0,
+      nitro: 100,
+      type: carTypes[0]
+    };
+
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      keys[e.key] = true;
+      keys[k] = true;
+      if (k === "e") trySwitchCar();
+      if (k === "h") {
+        beep(320, 0.14, "sawtooth", 0.09);
+        setTimeout(() => beep(260, 0.18, "sawtooth", 0.08), 80);
+        showToast("📢 بيييب!");
+      }
+      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+    });
+    window.addEventListener("keyup", (e) => {
+      keys[e.key] = false;
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    // Touch buttons
+    document.querySelectorAll(".tbtn").forEach(btn => {
+      const k = btn.dataset.key;
+      const down = (e) => {
+        e.preventDefault();
+        if (k === "e") trySwitchCar();
+        else keys[k] = true;
+      };
+      const up = (e) => { e.preventDefault(); keys[k] = false; };
+      btn.addEventListener("touchstart", down, { passive: false });
+      btn.addEventListener("touchend", up, { passive: false });
+      btn.addEventListener("mousedown", down);
+      btn.addEventListener("mouseup", up);
+      btn.addEventListener("mouseleave", up);
+    });
+
+    function buildCity(key) {
+      currentCityKey = key;
+      const city = CITIES[key];
+      buildings = [];
+      coins = [];
+      parkedCars = [];
+      skidMarks = [];
+      particles = [];
+
+      // Grid blocks with buildings
+      for (let gx = 0; gx < WORLD_SIZE; gx += BLOCK) {
+        for (let gy = 0; gy < WORLD_SIZE; gy += BLOCK) {
+          const pad = ROAD_W / 2 + 18;
+          const bx = gx + pad;
+          const by = gy + pad;
+          const bw = BLOCK - pad * 2;
+          const bh = BLOCK - pad * 2;
+          if (bw > 40 && bh > 40) {
+            const color = city.buildingColors[Math.floor(Math.random() * city.buildingColors.length)];
+            buildings.push({ x: bx, y: by, w: bw, h: bh, color, roof: Math.random() > 0.45 });
+          }
+        }
+      }
+
+      // Coins along roads
+      for (let i = 0; i < 28; i++) {
+        coins.push(randomRoadPoint());
+      }
+
+      // Parked cars to switch into
+      for (let i = 0; i < 10; i++) {
+        const pt = randomRoadPoint();
+        const t = carTypes[Math.floor(Math.random() * carTypes.length)];
+        parkedCars.push({
+          x: pt.x + 25,
+          y: pt.y,
+          angle: Math.random() > 0.5 ? 0 : Math.PI / 2,
+          type: t
+        });
+      }
+
+      // Center player on road
+      player.x = BLOCK;
+      player.y = BLOCK;
+      player.speed = 0;
+      player.vx = 0; player.vy = 0;
+
+      spawnMission();
+      showToast(`أهلاً بك في ${city.name}!`);
+    }
+
+    function randomRoadPoint() {
+      const horiz = Math.random() > 0.5;
+      if (horiz) {
+        const row = Math.floor(Math.random() * (WORLD_SIZE / BLOCK));
+        return {
+          x: 120 + Math.random() * (WORLD_SIZE - 240),
+          y: row * BLOCK
+        };
+      } else {
+        const col = Math.floor(Math.random() * (WORLD_SIZE / BLOCK));
+        return {
+          x: col * BLOCK,
+          y: 120 + Math.random() * (WORLD_SIZE - 240)
+        };
+      }
+    }
+
+    function spawnMission() {
+      const pt = randomRoadPoint();
+      mission = {
+        x: pt.x,
+        y: pt.y,
+        reward: 100 + Math.floor(Math.random() * 150)
+      };
+      document.getElementById("missionBox").textContent =
+        `🎯 المهمة: توجه للنقطة الذهبية لتسليم الطرد (+${mission.reward})`;
+    }
+
+    function trySwitchCar() {
+      for (let i = 0; i < parkedCars.length; i++) {
+        const c = parkedCars[i];
+        const dist = Math.hypot(player.x - c.x, player.y - c.y);
+        if (dist < 75) {
+          const oldType = player.type;
+          player.type = c.type;
+          c.type = oldType;
+          beep(520, 0.1, "triangle", 0.1);
+          showToast(`ركبت: ${player.type.name}`);
+          return;
+        }
+      }
+      showToast("اقترب من سيارة مركونة للتبديل (E)");
+    }
+
+    document.querySelectorAll(".city-btn[data-city]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".city-btn[data-city]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        buildCity(btn.dataset.city);
+      });
+    });
+
+    function rectCircleCollide(rx, ry, rw, rh, cx, cy, cr) {
+      const closestX = Math.max(rx, Math.min(cx, rx + rw));
+      const closestY = Math.max(ry, Math.min(cy, ry + rh));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return (dx * dx + dy * dy) < cr * cr;
+    }
+
+    function update() {
+      const up = keys["ArrowUp"] || keys["w"];
+      const down = keys["ArrowDown"] || keys["s"];
+      const left = keys["ArrowLeft"] || keys["a"];
+      const right = keys["ArrowRight"] || keys["d"];
+      const drift = keys[" "];
+      const nitro = (keys["Shift"]) && player.nitro > 1 && up;
+
+      const maxSpd = player.type.maxSpeed * (nitro ? 1.55 : 1);
+      const accel = player.type.accel * (nitro ? 1.6 : 1);
+
+      if (up) player.speed += accel;
+      else if (down) player.speed -= accel * 0.8;
+      else player.speed *= 0.96;
+
+      if (nitro) {
+        player.nitro = Math.max(0, player.nitro - 0.8);
+        particles.push({
+          x: player.x - Math.cos(player.angle) * 24,
+          y: player.y - Math.sin(player.angle) * 24,
+          life: 16,
+          color: Math.random() > 0.5 ? "#38bdf8" : "#f59e0b"
+        });
+      } else {
+        player.nitro = Math.min(100, player.nitro + 0.18);
+      }
+
+      if (drift) player.speed *= 0.93;
+      player.speed = Math.max(-maxSpd * 0.45, Math.min(maxSpd, player.speed));
+
+      const turnFactor = drift ? 1.45 : 1;
+      if (Math.abs(player.speed) > 0.25) {
+        const dir = player.speed >= 0 ? 1 : -1;
+        if (left) player.angle -= player.type.turn * turnFactor * dir;
+        if (right) player.angle += player.type.turn * turnFactor * dir;
+      }
+
+      // Smooth drift physics
+      const targetVx = Math.cos(player.angle) * player.speed;
+      const targetVy = Math.sin(player.angle) * player.speed;
+      const grip = drift ? 0.08 : 0.25;
+      player.vx += (targetVx - player.vx) * grip;
+      player.vy += (targetVy - player.vy) * grip;
+
+      const nextX = Math.max(25, Math.min(WORLD_SIZE - 25, player.x + player.vx));
+      const nextY = Math.max(25, Math.min(WORLD_SIZE - 25, player.y + player.vy));
+
+      let hit = false;
+      for (const b of buildings) {
+        if (rectCircleCollide(b.x, b.y, b.w, b.h, nextX, nextY, 18)) {
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        player.x = nextX;
+        player.y = nextY;
+      } else {
+        player.speed *= -0.35;
+        player.vx *= -0.35;
+        player.vy *= -0.35;
+        beep(140, 0.08, "square", 0.05);
+      }
+
+      if (drift && Math.abs(player.speed) > 3) {
+        skidMarks.push({ x: player.x, y: player.y, a: player.angle, life: 120 });
+        if (skidMarks.length > 180) skidMarks.shift();
+      }
+
+      // Collect coins
+      for (let i = coins.length - 1; i >= 0; i--) {
+        if (Math.hypot(player.x - coins[i].x, player.y - coins[i].y) < 30) {
+          score += 25;
+          beep(720, 0.1, "sine", 0.08);
+          coins.splice(i, 1);
+          coins.push(randomRoadPoint());
+        }
+      }
+
+      // Mission check
+      if (mission && Math.hypot(player.x - mission.x, player.y - mission.y) < 48) {
+        score += mission.reward;
+        player.nitro = 100;
+        beep(580, 0.12, "triangle", 0.1);
+        setTimeout(() => beep(820, 0.18, "triangle", 0.1), 100);
+        showToast(`✅ تم التسليم! +${mission.reward} نقطة`);
+        spawnMission();
+      }
+
+      // Update particles & skids
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].life--;
+        if (particles[i].life <= 0) particles.splice(i, 1);
+      }
+      for (let i = skidMarks.length - 1; i >= 0; i--) {
+        skidMarks[i].life--;
+        if (skidMarks[i].life <= 0) skidMarks.splice(i, 1);
+      }
+
+      // HUD
+      document.getElementById("score").textContent = score;
+      document.getElementById("speed").textContent = Math.round(Math.abs(player.speed) * 18);
+      document.getElementById("nitroBar").style.width = player.nitro + "%";
+    }
+
+    function drawCar(x, y, angle, t) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle + Math.PI / 2);
+      // Shadow
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      ctx.fillRect(-t.w / 2 + 3, -t.h / 2 + 4, t.w, t.h);
+      // Body
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.roundRect(-t.w / 2, -t.h / 2, t.w, t.h, 6);
+      ctx.fill();
+      // Windshield
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(-t.w / 2 + 4, -t.h / 2 + 9, t.w - 8, 12);
+      ctx.fillRect(-t.w / 2 + 5, t.h / 2 - 14, t.w - 10, 7);
+      // Headlights
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(-t.w / 2 + 3, -t.h / 2, 5, 3);
+      ctx.fillRect(t.w / 2 - 8, -t.h / 2, 5, 3);
+      ctx.restore();
+    }
+
+    function draw() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const city = CITIES[currentCityKey];
+
+      ctx.clearRect(0, 0, vw, vh);
+      ctx.save();
+      ctx.translate(vw / 2 - player.x, vh / 2 - player.y);
+
+      // Ground
+      ctx.fillStyle = city.ground;
+      ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+      // Roads grid
+      ctx.fillStyle = city.road;
+      for (let g = 0; g <= WORLD_SIZE; g += BLOCK) {
+        ctx.fillRect(0, g - ROAD_W / 2, WORLD_SIZE, ROAD_W);
+        ctx.fillRect(g - ROAD_W / 2, 0, ROAD_W, WORLD_SIZE);
+      }
+
+      // Dashed road lines
+      ctx.strokeStyle = city.roadLine;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([20, 20]);
+      for (let g = 0; g <= WORLD_SIZE; g += BLOCK) {
+        ctx.beginPath();
+        ctx.moveTo(0, g); ctx.lineTo(WORLD_SIZE, g);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(g, 0); ctx.lineTo(g, WORLD_SIZE);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Skid marks
+      for (const s of skidMarks) {
+        ctx.fillStyle = `rgba(15,15,15,${s.life / 240})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Buildings
+      for (const b of buildings) {
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(b.x + 8, b.y + 8, b.w, b.h);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        if (b.roof) {
+          ctx.strokeStyle = "rgba(255,255,255,0.18)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(b.x + 12, b.y + 12, b.w - 24, b.h - 24);
+        }
+      }
+
+      // Coins
+      for (const c of coins) {
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Mission beacon
+      if (mission) {
+        const pulse = 32 + Math.sin(Date.now() * 0.008) * 10;
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(mission.x, mission.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(245, 158, 11, 0.25)";
+        ctx.fill();
+      }
+
+      // Parked cars
+      for (const pc of parkedCars) {
+        drawCar(pc.x, pc.y, pc.angle, pc.type);
+      }
+
+      // Nitro particles
+      for (const p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life / 16;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Player car
+      drawCar(player.x, player.y, player.angle, player.type);
+
+      ctx.restore();
+
+      // Minimap
+      const s = mini.width / WORLD_SIZE;
+      mctx.fillStyle = city.road;
+      mctx.fillRect(0, 0, mini.width, mini.height);
+      mctx.fillStyle = "#64748b";
+      for (const b of buildings) {
+        mctx.fillRect(b.x * s, b.y * s, b.w * s, b.h * s);
+      }
+      if (mission) {
+        mctx.fillStyle = "#f59e0b";
+        mctx.beginPath();
+        mctx.arc(mission.x * s, mission.y * s, 5, 0, Math.PI * 2);
+        mctx.fill();
+      }
+      mctx.fillStyle = "#22c55e";
+      mctx.beginPath();
+      mctx.arc(player.x * s, player.y * s, 4, 0, Math.PI * 2);
+      mctx.fill();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    buildCity("riyadh");
+    loop();
+  </script>
+</body>
+</html>
